@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Access gaps</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
+<style>
+  :root { color-scheme: light; --ink: #191919; --muted: #666; --line: #e4e4e4; --site: #257de0; --new: #00876c;
+          --near: #f39a62; --far: #d9541a; --farthest: #8f2f06; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 340px 1fr; color: var(--ink); background: #fff;
+         font: 14px/1.45 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  aside { overflow-y: auto; padding: 20px; border-right: 1px solid var(--line); }
+  h1 { font-size: 18px; line-height: 1.3; margin: 0 0 12px; overflow-wrap: anywhere; }
+  h2 { font-size: 14px; margin: 24px 0 4px; }
+  p { margin: 0 0 8px; }
+  .big { font-size: 32px; font-weight: 600; line-height: 1.1; margin: 0; }
+  .muted { color: var(--muted); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li + li { border-top: 1px solid var(--line); }
+  li button { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 24px 1fr auto;
+              gap: 8px; align-items: center; padding: 7px 4px; cursor: pointer; }
+  li button:hover { background: #f5f5f5; }
+  li button:focus-visible { outline: 2px solid var(--site); outline-offset: -2px; }
+  .badge { width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; color: #fff;
+           background: var(--farthest); font: 600 12px/1 system-ui, sans-serif; box-shadow: 0 0 0 2px #fff; }
+  .badge.new { background: var(--new); }
+  .badge.site { background: var(--site); }
+  .key { display: grid; grid-template-columns: 14px 1fr; gap: 2px 8px; align-items: center; }
+  .key i { width: 10px; height: 10px; border-radius: 5px; }
+  .maplibregl-popup-content { font: 13px/1.4 system-ui, sans-serif; }
+  @media (max-width: 700px) { body { grid-template: 60vh auto / 1fr; height: auto; } #map { order: -1; } aside { border: 0; } }
+</style>
+</head>
+<body>
+<aside></aside>
+<div id="map"></div>
+<script>
+const D = __DATA__;
+const num = n => n.toLocaleString("en", { maximumFractionDigits: D.unit === "km²" ? 1 : 0 });
+const dist = m => m >= 1000 ? +(m / 1000).toFixed(1) + " km" : Math.round(m) + " m";
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const SERVED = "#bdbdbd";
+
+// Names come from OpenStreetMap or a file, so they only ever go in as text.
+function el(tag, className, ...children) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  e.append(...children);
+  return e;
+}
+
+const aside = document.querySelector("aside");
+document.title = "Access gaps: " + D.title;
+aside.append(
+  el("h1", "", D.title),
+  el("p", "big", num(D.beyond) + " " + D.unit),
+  el("p", "", `are more than ${dist(D.reach)} from a site: ${(100 * D.beyond / D.total).toFixed(1)}% of ${num(D.total)}`));
+
+const key = el("div", "key");
+for (const [color, text] of [
+  [SERVED, "within " + dist(D.reach)], [css("--near"), "up to " + dist(1.5 * D.reach)],
+  [css("--far"), "up to " + dist(2 * D.reach)], [css("--farthest"), "farther than " + dist(2 * D.reach)],
+  [css("--site"), "site"]]) {
+  const dot = el("i"); dot.style.background = color;
+  key.append(dot, el("span", "", text));
+}
+aside.append(el("h2", "", D.unit === "km²" ? "Distance to the nearest site" : "Each dot is a building, by distance to the nearest site"), key);
+
+const map = new maplibregl.Map({
+  container: "map", attributionControl: { customAttribution: D.attribution || undefined },
+  style: { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#f6f6f4" } }] },
+});
+const box = new maplibregl.LngLatBounds();
+D.homes.forEach(h => box.extend([h[0], h[1]]));
+map.fitBounds(box, { padding: 24, animate: false });
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+
+function show(lon, lat, ...lines) {
+  map.flyTo({ center: [lon, lat], zoom: 13.5 });
+  popup(lon, lat, ...lines);
+}
+let open;
+function popup(lon, lat, ...lines) {
+  open?.remove();
+  open = new maplibregl.Popup({ offset: 14 }).setLngLat([lon, lat])
+    .setDOMContent(el("div", "", ...lines.filter(Boolean).map(t => el("div", "", t)))).addTo(map);
+}
+
+function section(title, note, rows, className) {
+  if (!rows.length) return;
+  const list = el("ol");
+  rows.forEach(([lon, lat, name, value, detail], i) => {
+    const label = className === "new" ? "+" + (i + 1) : String(i + 1);
+    const button = el("button", "", el("span", "badge " + className, label), el("span", "", name), el("span", "muted", value));
+    const lines = [name, detail, `${lat.toFixed(5)}, ${lon.toFixed(5)}`];
+    button.onclick = () => show(lon, lat, ...lines);
+    list.append(el("li", "", button));
+    if (className === "site") return;
+    const pin = el("div", "badge " + className, label);
+    pin.style.cursor = "pointer";
+    pin.onclick = e => { e.stopPropagation(); popup(lon, lat, ...lines); };
+    // A gap is an area, so its pin can stand aside for the exact spot of a new site.
+    new maplibregl.Marker({ element: pin, offset: className ? [0, 0] : [-14, 0] }).setLngLat([lon, lat]).addTo(map);
+  });
+  aside.append(el("h2", "", title), el("p", "muted", note), list);
+}
+
+section("Largest gaps", `${D.unit} beyond ${dist(D.reach)}`,
+  D.gaps.map(([lon, lat, w, far, place], i) => [lon, lat, place || "Gap " + (i + 1), num(w), `${num(w)} ${D.unit}, up to ${dist(far)} from a site`]), "");
+if (D.smaller[0]) aside.append(el("p", "muted", `and ${D.smaller[0]} smaller, ${num(D.smaller[1])} ${D.unit} in all`));
+section("Best places for new sites", `${D.unit} each one brings within ${dist(D.reach)}`,
+  D.added.map(([lon, lat, w, place], i) => [lon, lat, place || "New site " + (i + 1), num(w), `Brings ${num(w)} ${D.unit} within ${dist(D.reach)}`]), "new");
+section("Sites to protect", `${D.unit} left without one within ${dist(D.reach)} if it closes`,
+  D.critical.map(([i, w]) => [D.sites[i][0], D.sites[i][1], D.sites[i][2] || "Unnamed site", num(w), `${num(w)} ${D.unit} rely on it alone`]), "site");
+
+const points = (rows, properties) => ({ type: "geojson", data: { type: "FeatureCollection", features: rows.map(r =>
+  ({ type: "Feature", geometry: { type: "Point", coordinates: [r[0], r[1]] }, properties: properties(r) })) } });
+const homes = points(D.homes, h => ({ d: h[2] })), sites = points(D.sites, s => ({ name: s[2] }));
+
+map.on("style.load", () => {
+  map.addSource("homes", homes);
+  map.addSource("sites", sites);
+  map.addLayer({ id: "homes", type: "circle", source: "homes", layout: { "circle-sort-key": ["get", "d"] }, paint: {
+    "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 10, 1.3, 16, 7],
+    "circle-color": ["case", ["<=", ["get", "d"], D.reach], SERVED, ["<=", ["get", "d"], 1.5 * D.reach], css("--near"),
+      ["<=", ["get", "d"], 2 * D.reach], css("--far"), css("--farthest")] } });
+  map.addLayer({ id: "sites", type: "circle", source: "sites", paint: { "circle-radius": 5, "circle-color": css("--site"),
+    "circle-stroke-width": 1.5, "circle-stroke-color": "#fff" } });
+});
+map.on("mousemove", e => {
+  if (!map.getLayer("sites")) return;
+  map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ["sites", "homes"] }).length ? "pointer" : "";
+});
+map.on("click", e => {
+  if (!map.getLayer("sites")) return;
+  const f = map.queryRenderedFeatures(e.point, { layers: ["sites", "homes"] })[0];
+  if (!f) return;
+  const [lon, lat] = f.geometry.coordinates;
+  popup(lon, lat, f.layer.id === "sites" ? f.properties.name || "Unnamed site" : dist(f.properties.d) + " to the nearest site");
+});
+
+// The results show without a basemap, so the page still works offline once the library is cached.
+fetch("https://tiles.openfreemap.org/styles/positron").then(r => r.json()).then(s => map.setStyle(s, { diff: false })).catch(() => {});
+</script>
+</body>
+</html>

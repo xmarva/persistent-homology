@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "accessgaps"
+version = "0.1.0"
+description = "Find the places a service does not reach, using OpenStreetMap and persistent homology"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "scipy>=1.10"]
+keywords = ["accessibility", "openstreetmap", "persistent homology", "topological data analysis", "urban planning"]
+
+[project.optional-dependencies]
+docs = ["matplotlib>=3.8", "pillow>=10"]
+test = ["pytest>=8", "gudhi>=3.9"]
+
+[project.scripts]
+accessgaps = "accessgaps.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/accessgaps"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["docs/img", "examples"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
