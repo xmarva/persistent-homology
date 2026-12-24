@@ -168,3 +168,7 @@ Maps and examples use data © [OpenStreetMap](https://www.openstreetmap.org/copy
 contributors, available under the Open Database License. The basemap is by
 [OpenFreeMap](https://openfreemap.org). The tool queries the public Nominatim and Overpass
 servers and caches the answers in `~/.cache/accessgaps`; `--refresh` downloads them again.
+
+## License
+
+The code is under the [MIT License](LICENSE). The data in `examples/brno` is under the ODbL, as above.

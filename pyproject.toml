@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
@@ -7,6 +7,8 @@ name = "accessgaps"
 version = "0.1.0"
 description = "Find the places a service does not reach, using OpenStreetMap and persistent homology"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "scipy>=1.10"]
 keywords = ["accessibility", "openstreetmap", "persistent homology", "topological data analysis", "urban planning"]
